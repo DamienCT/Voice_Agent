@@ -73,7 +73,8 @@ module.exports = [
         RECENT_TURN_WINDOW_MS: "readonly",
         RECENT_AGENT_SAY_DEDUP_MS: "readonly",
         RECENT_ACCEPTED_SAY_DEDUP_MS: "readonly",
-        USER_TURN_DEDUP_MS: "readonly"
+        USER_TURN_DEDUP_MS: "readonly",
+        SPEAK_QUEUE_DRAIN_MS: "readonly"
       }
     }
   },

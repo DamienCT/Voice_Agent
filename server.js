@@ -75,20 +75,31 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-// --- Compression ---
-app.use(compression());
+// --- Compression (skip SSE — buffering kills event delivery) ---
+app.use(
+  compression({
+    filter(req, res) {
+      if (req.headers.accept === "text/event-stream") return false;
+      return compression.filter(req, res);
+    }
+  })
+);
 
 // --- Security headers ---
 app.use(
   helmet({
     contentSecurityPolicy: {
+      useDefaults: false,
       directives: {
         defaultSrc: ["'self'"],
         connectSrc: ["'self'", "https://api.openai.com", "wss://api.openai.com"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:"],
-        mediaSrc: ["'self'", "blob:"]
+        mediaSrc: ["'self'", "blob:"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"]
       }
     }
   })
@@ -746,9 +757,11 @@ app.get("/api/events", (req, res) => {
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
-    Connection: "keep-alive"
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no"
   });
   res.write('event: connected\ndata: {"ok":true}\n\n');
+  if (typeof res.flush === "function") res.flush();
   logJson("sse-connected", {
     conversation_id: conversationId,
     ip: req.ip,
@@ -766,6 +779,7 @@ app.get("/api/events", (req, res) => {
     validEvents.forEach(({ event, payload }) => {
       res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
     });
+    if (typeof res.flush === "function") res.flush();
 
     logJson("sse-flushed-queue", {
       conversation_id: conversationId,
@@ -778,6 +792,7 @@ app.get("/api/events", (req, res) => {
 
   const heartbeat = setInterval(() => {
     res.write(`event: ping\ndata: {"ts":"${new Date().toISOString()}"}\n\n`);
+    if (typeof res.flush === "function") res.flush();
   }, SSE_HEARTBEAT_MS);
 
   req.on("close", () => {

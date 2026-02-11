@@ -136,6 +136,7 @@ let realtimeSpeakingSince = 0;
 let sseReconnectAttempts = 0;
 let sseReconnectTimer = null;
 let processingSpeakQueue = false;
+let speakQueueDrainTimer = null;
 const TRACE_REALTIME_EVENTS = new URLSearchParams(window.location.search).get("traceRealtime") === "1";
 const TRACE_REALTIME_DELTAS = new URLSearchParams(window.location.search).get("traceDeltas") === "1";
 const pendingRealtimeSpeakQueue = [];
@@ -337,6 +338,8 @@ function clearPendingRealtimeSpeakQueue(reason) {
   const hadQueued = pendingRealtimeSpeakQueue.length > 0;
   pendingRealtimeSpeakQueue.length = 0;
   pendingControlledSpeakIds.clear();
+  clearTimeout(speakQueueDrainTimer);
+  speakQueueDrainTimer = null;
   if (!hadQueued) return;
   appendDebugLog(`Cleared pending speak queue${reason ? ` (${reason})` : ""}.`);
 }
@@ -373,7 +376,11 @@ function processRealtimeSpeakQueue() {
       }
     }
 
-    if (speakingSources.has("realtime")) {
+    // For WebRTC MediaStream audio, onpause/onended never fire between responses,
+    // so speakingSources.has("realtime") stays true the entire session.
+    // Use activeRealtimeResponse (cleared by response.done + drain delay) as primary gate.
+    // Keep stale recovery as a safety net for truly stuck states.
+    if (speakingSources.has("realtime") && activeRealtimeResponse) {
       if (Date.now() - realtimeSpeakingSince > STALE_SPEAKING_MS) {
         appendDebugLog("Recovered from stale realtime speaking state.");
         setSpeakingSource("realtime", false);
@@ -1376,7 +1383,9 @@ function handleRealtimeEvent(event) {
       activeRealtimeResponse = false;
       activeRealtimeResponseTs = 0;
       // Do NOT call maybeResuppressRealtimeOutput() here - let remoteAudioEl.onended handle it
-      processRealtimeSpeakQueue();
+      // Delay queue processing to let WebRTC audio pipeline drain before next speak
+      clearTimeout(speakQueueDrainTimer);
+      speakQueueDrainTimer = setTimeout(() => processRealtimeSpeakQueue(), SPEAK_QUEUE_DRAIN_MS);
       return;
     }
     case "conversation.item.input_audio_transcription.delta": {
