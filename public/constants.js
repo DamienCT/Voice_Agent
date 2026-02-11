@@ -1,0 +1,14 @@
+// Client-side constants — extracted from app.js to eliminate magic numbers
+/* eslint-disable no-unused-vars */
+
+var USER_CONTEXT_WINDOW_MS = 15000;
+var DELEGATION_DEDUP_MS = 30000;
+var AGENT_DUPLICATE_WINDOW_MS = 12000;
+var N8N_SPEAK_CHAR_LIMIT = 280;
+var STALE_RESPONSE_MS = 6000;
+var STALE_SPEAKING_MS = 6000;
+var MAX_HISTORY_LENGTH = 30;
+var RECENT_TURN_WINDOW_MS = 30000;
+var RECENT_AGENT_SAY_DEDUP_MS = 7000;
+var RECENT_ACCEPTED_SAY_DEDUP_MS = 10000;
+var USER_TURN_DEDUP_MS = 2000;
