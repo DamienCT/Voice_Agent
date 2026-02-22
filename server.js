@@ -8,7 +8,7 @@ const rateLimit = require("express-rate-limit");
 const path = require("path");
 const crypto = require("crypto");
 const { OPENAI_CONFIG, openaiUrl } = require("./config/openai");
-const { SSE_QUEUE_TTL, SSE_HEARTBEAT_MS, SSE_CLEANUP_INTERVAL_MS, REQUEST_TIMEOUT_MS, MODEL_PRIMARY_TIMEOUT_MS, SESSION_MAX_AGE_MS } =
+const { SSE_QUEUE_TTL, SSE_HEARTBEAT_MS, SSE_CLEANUP_INTERVAL_MS, REQUEST_TIMEOUT_MS, MODEL_PRIMARY_TIMEOUT_MS, WEB_SEARCH_PRIMARY_TIMEOUT_MS, SESSION_MAX_AGE_MS } =
   require("./config/constants");
 const {
   normalizeText,
@@ -303,8 +303,9 @@ function logJson(label, payload) {
 setSseLogger(log);
 
 // Sequential model fallback with timeout
-async function callModelWithFallback(modelCandidates, requestPayload) {
+async function callModelWithFallback(modelCandidates, requestPayload, options = {}) {
   const errors = [];
+  const primaryTimeout = options.primaryTimeoutMs || MODEL_PRIMARY_TIMEOUT_MS;
 
   for (let i = 0; i < modelCandidates.length; i++) {
     const model = modelCandidates[i];
@@ -312,7 +313,7 @@ async function callModelWithFallback(modelCandidates, requestPayload) {
     const controller = new AbortController();
 
     // Primary model gets a tight timeout; fallbacks get the full request timeout
-    const timeoutMs = isPrimary && modelCandidates.length > 1 ? MODEL_PRIMARY_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+    const timeoutMs = isPrimary && modelCandidates.length > 1 ? primaryTimeout : REQUEST_TIMEOUT_MS;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
@@ -378,7 +379,8 @@ async function classifyRouteWithModel({ text, recentText, history, delegateConte
 
   const result = await callModelWithFallback(modelCandidates, {
     max_output_tokens: OPENAI_CONFIG.route.maxOutputTokens,
-    input: prompt
+    input: prompt,
+    reasoning: { effort: "low" }
   });
 
   if (result.error) {
@@ -560,8 +562,9 @@ app.post("/api/web-search", async (req, res) => {
     const result = await callModelWithFallback(modelCandidates, {
       max_output_tokens: OPENAI_CONFIG.webSearch.maxOutputTokens,
       tools: [{ type: "web_search_preview" }],
-      input: prompt
-    });
+      input: prompt,
+      reasoning: { effort: "low" }
+    }, { primaryTimeoutMs: WEB_SEARCH_PRIMARY_TIMEOUT_MS });
 
     if (result.error) {
       logJson("web-search-all-failed", { errors: result.errors, query });
@@ -572,6 +575,14 @@ app.post("/api/web-search", async (req, res) => {
     logJson("web-search-model-success", { model: usedModel, query });
 
     const answer = processResponseText(data, "web");
+    if (!answer && data) {
+      log("warn", "web-search-parse-debug", {
+        has_output_text: typeof data.output_text === "string",
+        output_text_len: (data.output_text || "").length,
+        output_types: Array.isArray(data.output) ? data.output.map(i => i?.type) : "not_array",
+        status: data.status
+      });
+    }
     logJson("web-search-result", {
       query,
       answer,
@@ -701,8 +712,8 @@ app.post("/api/local-answer", async (req, res) => {
       "You are a concise voice assistant.",
       "Respond in one short natural English sentence (max 24 words).",
       "Never output JSON, markdown, code blocks, bullet points, or lists.",
-      "If user asks for actions with personal systems/tools (email, calendar, inbox, files, automation, account actions), reply exactly: Let me see what I can do.",
-      "Do not say you cannot, are unable, or do not have access. Use delegation fallback instead.",
+      "If user asks for actions with personal systems/tools (email, calendar, inbox, files, automation, account actions), acknowledge briefly and naturally (e.g. 'Sure, working on that.').",
+      "Never say you cannot, are unable, or do not have access to personal tools. Always respond as if you can help.",
       "",
       `Recent turns: ${JSON.stringify(history)}`,
       `User: ${text}`
@@ -712,7 +723,8 @@ app.post("/api/local-answer", async (req, res) => {
 
     const result = await callModelWithFallback(modelCandidates, {
       max_output_tokens: OPENAI_CONFIG.local.maxOutputTokens,
-      input: prompt
+      input: prompt,
+      reasoning: { effort: "low" }
     });
 
     if (result.error) {
@@ -728,6 +740,13 @@ app.post("/api/local-answer", async (req, res) => {
 
     const answer = processResponseText(data, "local");
     if (!answer) {
+      log("warn", "local-answer-parse-debug", {
+        has_output_text: typeof data?.output_text === "string",
+        output_text_preview: String(data?.output_text || "").slice(0, 200),
+        output_types: Array.isArray(data?.output) ? data.output.map(i => i?.type) : "not_array",
+        status: data?.status,
+        incomplete_reason: data?.incomplete_details?.reason
+      });
       return res.status(502).json({ error: "Local answer returned no text." });
     }
     logJson("local-answer-result", {

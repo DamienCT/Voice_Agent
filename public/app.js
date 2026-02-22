@@ -698,21 +698,7 @@ function isLocalAssistantSource(source) {
 }
 
 function rewriteDelegationMismatch(text) {
-  const normalized = normalizeText(text);
-  if (!normalized) return normalized;
-  const lower = normalized.toLowerCase();
-  const refusalLike =
-    /\b(can(?:not|'t)|unable|not able|won't|will not|not possible|do(?:es)?\s+not\s+have\s+access|don't\s+have\s+access)\b/.test(
-      lower
-    ) || /\bi('| a)?m sorry\b/.test(lower);
-  const delegableDomain =
-    /\b(email|emails|inbox|mail|calendar|meeting|message|messages|sms|outlook|gmail|file|files|folder|folders|drive|workflow|automation|n8n|account|accounts|tool|tools)\b/.test(
-      lower
-    );
-  if (refusalLike && delegableDomain) {
-    return "Let me see what I can do.";
-  }
-  return normalized;
+  return normalizeText(text);
 }
 
 async function answerFromLocalModel(query) {
@@ -1506,20 +1492,25 @@ async function onFallbackSend() {
   fallbackTextEl.value = "";
 }
 
+var _delegateAckIndex = 0;
+var _delegateAcks = [
+  "On it.",
+  "One moment.",
+  "Working on that.",
+  "Sure, give me a second.",
+  "Right away."
+];
+
 async function delegateToN8n(text, delegateReason) {
   try {
     delegationInFlight = true;
     setStatus("THINKING");
-    const cannedAck = "Let me see what I can do.";
-    const recentlySaidAck = lastAgentFinalized.text === cannedAck && Date.now() - lastAgentFinalized.ts < RECENT_AGENT_SAY_DEDUP_MS;
-    if (!recentlySaidAck) {
-      try {
-        speak(cannedAck);
-      } catch (error) {
-        appendDebugLog(`Delegation speak warning: ${error.message}`);
-      }
-    } else {
-      appendDebugLog("Skipped canned delegate speak (already spoken recently).");
+    var ack = _delegateAcks[_delegateAckIndex % _delegateAcks.length];
+    _delegateAckIndex++;
+    try {
+      speak(ack);
+    } catch (error) {
+      appendDebugLog("Delegation speak warning: " + error.message);
     }
 
     const normalizedText = normalizeText(text);

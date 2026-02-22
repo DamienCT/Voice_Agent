@@ -36,17 +36,17 @@ const OPENAI_CONFIG = {
   route: {
     model: normalizedString(process.env.OPENAI_ROUTE_MODEL, "gpt-5.2-codex"),
     fallbackModel: normalizedString(process.env.OPENAI_ROUTE_FALLBACK_MODEL, "gpt-5-mini"),
-    maxOutputTokens: normalizedPositiveInt(process.env.OPENAI_ROUTE_MAX_OUTPUT_TOKENS, 120)
+    maxOutputTokens: normalizedPositiveInt(process.env.OPENAI_ROUTE_MAX_OUTPUT_TOKENS, 1024)
   },
   local: {
     model: normalizedString(process.env.OPENAI_LOCAL_MODEL, "gpt-5.2-codex"),
     fallbackModel: normalizedString(process.env.OPENAI_LOCAL_FALLBACK_MODEL, "gpt-5-mini"),
-    maxOutputTokens: normalizedPositiveInt(process.env.OPENAI_LOCAL_MAX_OUTPUT_TOKENS, 120)
+    maxOutputTokens: normalizedPositiveInt(process.env.OPENAI_LOCAL_MAX_OUTPUT_TOKENS, 1024)
   },
   webSearch: {
     model: normalizedString(process.env.OPENAI_WEB_MODEL, "gpt-5.2-codex"),
     fallbackModel: normalizedString(process.env.OPENAI_WEB_FALLBACK_MODEL, "gpt-5-mini"),
-    maxOutputTokens: normalizedPositiveInt(process.env.OPENAI_WEB_MAX_OUTPUT_TOKENS, 120)
+    maxOutputTokens: normalizedPositiveInt(process.env.OPENAI_WEB_MAX_OUTPUT_TOKENS, 1024)
   }
 };
 
