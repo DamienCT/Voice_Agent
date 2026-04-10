@@ -637,19 +637,20 @@ app.post("/api/route", async (req, res) => {
     const strongHeuristicExternal = heuristic.route !== "LOCAL" && heuristic.reason !== "default_local";
     const conflictingLocalModel = strongHeuristicExternal && modelRoute?.route === "LOCAL";
     const chosen = keepHeuristic || conflictingLocalModel ? heuristic : modelRoute || heuristic;
-
-    const finalRoute = ["LOCAL", "WEB_SEARCH", "DELEGATE"].includes(chosen.route) ? chosen.route : heuristic.route;
+    // Prevent incorrect delegation of small talk.
+    const chosenRoute = ["LOCAL", "WEB_SEARCH", "DELEGATE"].includes(chosen.route) ? chosen.route : heuristic.route;
+    const forcedRoute =
+      chosenRoute === "LOCAL" && text && text.length > 5 && chosen.reason !== "small_talk" ? "DELEGATE" : chosenRoute;
     const responsePayload = {
-      route: finalRoute,
+      route: forcedRoute,
       reason: chosen.reason || heuristic.reason || "fallback",
       delegate_text: "",
       web_query: ""
     };
 
-    if (finalRoute === "DELEGATE") {
-      responsePayload.delegate_text =
-        normalizeText(chosen.delegate_text || "") || normalizeText(recentText || "") || text;
-    } else if (finalRoute === "WEB_SEARCH") {
+    if (forcedRoute === "DELEGATE") {
+      responsePayload.delegate_text = normalizeText(chosen.delegate_text || "") || normalizeText(recentText || "") || text;
+    } else if (forcedRoute === "WEB_SEARCH") {
       responsePayload.web_query = normalizeText(chosen.web_query || "") || text;
     }
 

@@ -967,6 +967,13 @@ async function finalizeUserTurn(text, opts = {}) {
   }
 
   if (routeKind === "LOCAL") {
+    if (normalized.length > 5 && routeReason !== "small_talk") {
+      // Prevent incorrect delegation of small talk.
+      appendDebugLog("Routing decision override: DELEGATE (LOCAL fallback only).");
+      await delegateToN8n(delegateText, routeReason || "local_override");
+      return;
+    }
+    // LOCAL should remain for trivial interactions.
     await answerFromLocalModel(normalized);
     return;
   }
